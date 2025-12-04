@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>兵團鍛造所：對巨人兵器研發</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Noto+Serif+TC:wght@400;700&display=swap');
+
+        :root {
+            --bg-walls: #1e1b18;
+            --wall-maria: #5c5045;
+            --wall-rose: #7d6b5c;
+            --wall-sina: #a69280;
+            
+            --scout-green: #1f4027; /* Survey Corps Green */
+            --leather-brown: #5c3a21;
+            --paper-bg: #e6dfcf; /* Parchment */
+            --paper-dark: #d6cfbf;
+            
+            --metal-steel: #7a8288;
+            --gas-blue: #a3d9e8;
+            
+            --primary-red: #8a1c1c; /* Blood */
+            --text-main: #2b2218;
+            
+            --wings-blue: #0f2c67;
+            --wings-white: #f0f0f0;
+        }
+
+        body {
+            font-family: 'Cinzel', 'Noto Serif TC', serif;
+            background-color: var(--bg-walls);
+            color: var(--text-main);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            user-select: none;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        /* --- Background Walls Art --- */
+        .walls-bg {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 150vmax; height: 150vmax; z-index: -1;
+            opacity: 0.3; pointer-events: none;
+            background: 
+                radial-gradient(circle, transparent 20%, var(--wall-sina) 20%, var(--wall-sina) 21%, transparent 21%),
+                radial-gradient(circle, transparent 40%, var(--wall-rose) 40%, var(--wall-rose) 41%, transparent 41%),
+                radial-gradient(circle, transparent 60%, var(--wall-maria) 60%, var(--wall-maria) 61%, transparent 61%);
+        }
+
+        h1 {
+            font-size: 3rem;
+            text-transform: uppercase;
+            letter-spacing: 5px;
+            color: #d6cfbf;
+            text-shadow: 2px 2px 0px #000;
+            margin-bottom: 10px;
+            border-bottom: 3px double var(--primary-red);
+            padding-bottom: 10px;
+        }
+
+        /* Stats Bar */
+        .status-bar { display: flex; gap: 20px; margin-bottom: 20px; z-index: 10; }
+        .stat-badge {
+            font-family: 'Courier New', monospace; padding: 10px 20px; border-radius: 2px;
+            background: var(--paper-bg); border: 2px solid #4a3b2a; 
+            font-weight: bold; box-shadow: 3px 3px 5px rgba(0,0,0,0.5);
+            color: var(--text-main);
+        }
+        .casualty-active { color: var(--primary-red); border-color: var(--primary-red); }
+        .hint-unlocked { 
+            background: var(--scout-green); color: white; border-color: #fff; 
+            animation: pulse 2s infinite; display: none; 
+        }
+        @keyframes pulse { 0%{transform:scale(1);} 50%{transform:scale(1.05);} 100%{transform:scale(1);} }
+
+        .container {
+            display: grid;
+            grid-template-columns: 320px 1fr;
+            gap: 25px;
+            max-width: 1500px;
+            width: 100%;
+            z-index: 10;
+        }
+        @media (max-width: 1100px) { .container { grid-template-columns: 1fr; } }
+
+        /* Left: Titan Files (Parchment Style) */
+        .titan-column { display: flex; flex-direction: column; gap: 15px; }
+        .titan-card {
+            background: var(--paper-bg);
+            border: 1px solid #8b7d6b;
+            padding: 10px; cursor: pointer; transition: 0.2s; 
+            display: flex; align-items: center; gap: 15px;
+            position: relative; overflow: hidden;
+            box-shadow: inset 0 0 30px rgba(0,0,0,0.1);
+        }
+        .titan-card::before {
+            content: ''; position: absolute; top: 2px; left: 2px; right: 2px; bottom: 2px;
+            border: 1px dashed #8b7d6b; pointer-events: none;
+        }
+        .titan-card:hover { transform: translateX(5px); background: #fffbf0; }
+        .titan-card.selected { 
+            background: #fff; border: 2px solid var(--primary-red); 
+            box-shadow: 0 0 15px rgba(138, 28, 28, 0.4);
+        }
+        .titan-card.defeated { opacity: 0.7; filter: grayscale(0.8); }
+        .titan-card.defeated::after { 
+            content:'討伐濟'; position:absolute; right:15px; top:50%; transform:translateY(-50%) rotate(-15deg);
+            color:var(--primary-red); font-weight:bold; font-size:1.5rem; 
+            border:3px solid var(--primary-red); padding:5px 10px; border-radius:5px; opacity: 0.8;
+        }
+        
+        .titan-thumb { width: 60px; height: 60px; border: 2px solid #4a3b2a; flex-shrink: 0; }
+        .t-normal { background: linear-gradient(135deg, #d6b4a1, #8d6e63); }
+        .t-colossal { background: radial-gradient(circle, #8a1c1c, #4a0e0e); }
+        .t-armored { background: repeating-linear-gradient(45deg, #7a8288, #7a8288 5px, #4a3b2a 5px, #4a3b2a 10px); }
+        .t-jaw { background: linear-gradient(135deg, #e5e5e5 50%, #1f1f1f 50%); }
+
+        /* Right: Forge Panel (ODM Gear/Military Style) */
+        .forge-main {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 20px;
+            background: linear-gradient(180deg, #3d3d3d, #2b2b2b);
+            padding: 25px; border-radius: 4px; border: 4px solid var(--metal-steel);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+            position: relative;
+        }
+        .forge-main::after {
+            content: ''; position: absolute; top: 5px; left: 5px; right: 5px; bottom: 5px;
+            border: 1px solid rgba(255,255,255,0.1); pointer-events: none;
+        }
+        @media (max-width: 850px) { .forge-main { grid-template-columns: 1fr; } }
+
+        /* Visualization */
+        .visual-section {
+            grid-column: 1 / -1; display: flex; gap: 20px; height: 220px;
+        }
+        .blade-container {
+            flex: 2; background: #1a1a1a; border: 2px solid #555; position: relative;
+            display: flex; justify-content: center; align-items: center;
+            box-shadow: inset 0 0 30px #000; overflow: hidden;
+        }
+        .micro-container {
+            flex: 1; background: #000; border: 2px solid #555; position: relative;
+            overflow: hidden; display: flex; flex-direction: column;
+        }
+        .micro-label {
+            position: absolute; top: 0; left: 0; width: 100%; text-align: center;
+            font-size: 0.8rem; color: #fff; background: var(--scout-green); padding: 2px 0;
+            text-transform: uppercase; letter-spacing: 1px;
+        }
+
+        .blade-visual {
+            background: linear-gradient(90deg, #333, #e5e5e5, #333);
+            box-shadow: 0 0 20px rgba(255,255,255,0.1);
+            border-radius: 0 500px 0 0; 
+            transition: all 0.5s cubic-bezier(0.25, 0.8, 0.25, 1);
+            position: relative;
+        }
+
+        /* Controls (ODM Gear Levers) */
+        .controls-area { display: flex; flex-direction: column; gap: 15px; }
+        .control-group { 
+            background: rgba(0,0,0,0.2); padding: 10px; border-radius: 2px; 
+            border-left: 3px solid var(--metal-steel);
+        }
+        .control-header { display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 0.85rem; color: #ccc; }
+        .val-display { color: var(--gas-blue); font-family: monospace; text-shadow: 0 0 5px var(--gas-blue); }
+        
+        input[type=range] { 
+            width: 100%; height: 6px; background: #111; border-radius: 3px; 
+            appearance: none; cursor: pointer; border: 1px solid #555;
+        }
+        input[type=range]::-webkit-slider-thumb { 
+            appearance: none; width: 20px; height: 20px; 
+            background: #cd7f32; /* Bronze knob */
+            border: 2px solid #fff; border-radius: 2px;
+            transition:0.1s; 
+        }
+        input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.2); background: var(--accent); }
+
+        /* Monitor */
+        .monitor-area { display: flex; flex-direction: column; gap: 10px; }
+        .chart-box { background: var(--paper-bg); border: 2px solid #555; height: 200px; padding: 5px; }
+        
+        /* Attack Button (Wings of Freedom) */
+        .btn-attack {
+            grid-column: 1 / -1; padding: 20px; margin-top: 10px;
+            background: linear-gradient(135deg, var(--wings-blue), #1e3a8a);
+            color: var(--wings-white); border: 2px solid #fff; border-radius: 2px;
+            font-size: 1.5rem; font-family: 'Cinzel', serif; font-weight: bold; letter-spacing: 3px;
+            cursor: pointer; box-shadow: 0 5px 15px rgba(0,0,0,0.5); 
+            position: relative; overflow: hidden; transition: 0.2s;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+        .btn-attack::before {
+            content: '⚔️'; position: absolute; left: 20px; top: 50%; transform: translateY(-50%); opacity: 0.5;
+        }
+        .btn-attack::after {
+            content: '⚔️'; position: absolute; right: 20px; top: 50%; transform: translateY(-50%); opacity: 0.5;
+        }
+        .btn-attack:hover { background: var(--scout-green); border-color: var(--accent); }
+        .btn-attack:active { transform: translateY(2px); }
+
+        /* Hints (Report Files) */
+        .hint-box {
+            grid-column: 1 / -1; padding: 15px; font-size: 0.95rem; display: none;
+            background: var(--paper-bg); color: #333;
+            border: 1px solid #8b7d6b;
+            box-shadow: 3px 3px 0px rgba(0,0,0,0.3);
+            font-family: 'Noto Serif TC', serif;
+            position: relative;
+        }
+        .hint-box::before {
+            content: 'TOP SECRET'; position: absolute; top: -10px; right: 10px;
+            background: var(--primary-red); color: white; padding: 2px 8px;
+            font-size: 0.7rem; font-weight: bold; transform: rotate(5deg);
+        }
+        .hint-hange { border-left: 5px solid var(--hange-color); }
+        .hint-erwin { border-left: 5px solid var(--erwin-color); }
+
+        /* Neck Animation Window (ODM Visor Style) */
+        .neck-window {
+            position: fixed; bottom: 20px; left: 20px;
+            width: 300px; height: 180px;
+            background: #000; border: 4px solid #555;
+            border-radius: 50% 50% 5px 5px / 15% 15% 5px 5px; /* Slight curve top */
+            z-index: 150; display: none;
+            box-shadow: 0 0 20px rgba(0,0,0,0.8);
+            overflow: hidden;
+        }
+        .neck-label {
+            position: absolute; bottom: 5px; right: 10px; 
+            color: var(--gas-blue); font-size: 0.7rem; font-family: monospace;
+            text-shadow: 0 0 5px var(--gas-blue);
+        }
+
+        /* Overlays */
+        #battleCanvas, #confettiCanvas { position: fixed; inset: 0; z-index: 100; pointer-events: none; display: none; }
+        #overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.95); z-index: 90; display: none;
+            justify-content: center; align-items: center; flex-direction: column;
+        }
+        .tech-text { 
+            font-family: 'Cinzel', serif; font-size: 4rem; font-weight: 900; 
+            color: #fff; text-shadow: 0 0 30px currentColor; opacity: 0; transform: scale(2);
+            border-top: 2px solid #fff; border-bottom: 2px solid #fff; padding: 20px;
+        }
+
+        /* Result Modal (Mission Report) */
+        .result-modal {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: var(--paper-bg); color: #2b2218;
+            border: 8px double #4a3b2a; padding: 40px; z-index: 110; 
+            width: 450px; text-align: center; display: none; 
+            box-shadow: 0 20px 50px rgba(0,0,0,0.9);
+        }
+        .res-title { font-size: 2.5rem; margin-bottom: 15px; font-weight: bold; border-bottom: 2px solid #4a3b2a; display: inline-block;}
+        .res-reason { color: var(--primary-red); font-weight: bold; margin: 15px 0; font-size: 1.2rem; }
+        .res-desc { margin-bottom: 25px; line-height: 1.8; font-size: 1rem; }
+        .btn-close { 
+            padding: 10px 40px; background: var(--scout-green); color: white; 
+            border: none; cursor: pointer; font-family: 'Cinzel', serif; font-size: 1.2rem;
+            box-shadow: 0 5px 10px rgba(0,0,0,0.3);
+        }
+        .btn-close:hover { background: #2f5f3f; }
+
+    </style>
+</head>
+<body>
+
+    <div class="walls-bg"></div>
+
+    <h1>帕拉迪島兵器開發局</h1>
+    
+    <div class="status-bar">
+        <div class="stat-badge casualty-active">調查兵團犧牲：<span id="casualtyCount">0</span></div>
+        <div class="stat-badge hint-unlocked" id="hintBadge">⚠️ 解鎖最高機密文件</div>
+    </div>
+
+    <div class="container">
+        <!-- Titan Files -->
+        <div class="titan-column" id="titanList"></div>
+
+        <!-- Forge Panel -->
+        <div class="forge-main">
+            
+            <div class="visual-section">
+                <div class="blade-container">
+                    <div class="blade-visual" id="bladeVisual">
+                        <div class="blade-glow" id="bladeGlow"></div>
+                    </div>
+                </div>
+                <div class="micro-container">
+                    <div class="micro-label">金屬顯微結構 (500x)</div>
+                    <canvas id="microCanvas"></canvas>
+                </div>
+            </div>
+
+            <div class="controls-area">
+                <div class="control-group">
+                    <div class="control-header"><span>碳添加量 (Carbon)</span> <span class="val-display" id="d_c">0%</span></div>
+                    <input type="range" id="i_c" min="0" max="100" value="0">
+                </div>
+                <div class="control-group">
+                    <div class="control-header"><span>冷加工硬化 (Cold Work)</span> <span class="val-display" id="d_cw">0%</span></div>
+                    <input type="range" id="i_cw" min="0" max="100" value="0">
+                </div>
+                <div class="control-group">
+                    <div class="control-header"><span>爐火升溫時間 (Heat Time)</span> <span class="val-display" id="d_ht">0m</span></div>
+                    <input type="range" id="i_ht" min="0" max="100" value="0">
+                </div>
+                <div class="control-group">
+                    <div class="control-header"><span>冷卻淬火速度 (Cool Rate)</span> <span class="val-display" id="d_cr">0°C/s</span></div>
+                    <input type="range" id="i_cr" min="0" max="100" value="0">
+                </div>
+            </div>
+
+            <div class="monitor-area">
+                <div class="chart-box">
+                    <canvas id="liveChart"></canvas>
+                </div>
+                <div style="font-size:0.9rem; color:#ccc; display:flex; justify-content:space-between; padding:0 5px;">
+                    <span>強度 (Strength): <b id="val_str" style="color:var(--gas-blue)">--</b></span>
+                    <span>韌性 (Toughness): <b id="val_tgh" style="color:var(--gas-blue)">--</b></span>
+                </div>
+            </div>
+
+            <div class="hint-box hint-hange" id="hintBoxHange">
+                <strong>🧪 分隊長 漢吉·佐耶：</strong> <span id="textHange"></span>
+            </div>
+            <div class="hint-box hint-erwin" id="hintBoxErwin">
+                <strong>📜 團長 艾爾文·史密斯：</strong> <span id="textErwin"></span>
+            </div>
+
+            <button class="btn-attack" onclick="performAttack()">獻出心臟！</button>
+        </div>
+    </div>
+
+    <!-- Neck Animation Window -->
+    <div class="neck-window" id="neckWindow">
+        <div class="neck-label">ODM VISOR: TARGET LOCK</div>
+        <canvas id="neckCanvas"></canvas>
+    </div>
+
+    <!-- Layers -->
+    <div id="overlay"><div class="tech-text" id="techName"></div></div>
+    <canvas id="battleCanvas"></canvas>
+    <canvas id="confettiCanvas"></canvas>
+
+    <!-- Report Modal -->
+    <div class="result-modal" id="resModal">
+        <div class="res-title" id="resTitle"></div>
+        <div class="res-reason" id="resReason"></div>
+        <div class="res-desc" id="resDesc"></div>
+        <button class="btn-close" onclick="closeModal()">確認歸隊</button>
+    </div>
+
+    <script>
+        // --- Game Logic ---
+        let casualties = 0;
+        let selectedTitanId = 0;
+        let chart = null;
+        
+        const HANGE_UNLOCK = 20;
+        const ERWIN_UNLOCK = 40;
+
+        const titans = [
+            { id: 0, name: '一般種巨人', class:'t-normal', desc: '特徵：3-15米級，肉體結構類似人類。', target:{e:30, t:30, tol:999}, heat:0, defeated:false },
+            { id: 1, name: '超大型巨人', class:'t-colossal', desc: '特徵：60米級，噴發攝氏500度高溫蒸氣。', target:{e:60, t:60, tol:999}, heat:500, defeated:false },
+            { id: 2, name: '鎧之巨人', class:'t-armored', desc: '特徵：全身覆蓋硬質化裝甲（類似精密陶瓷）。', target:{e:95, t:30, tol:5}, heat:0, defeated:false },
+            { id: 3, name: '顎之巨人', class:'t-jaw', desc: '特徵：咬合力與爪子具有高強度合金特性。', target:{e:85, t:85, tol:3}, heat:0, defeated:false }
+        ];
+
+        function calculateProps(c, cw, ht, cr, envTemp) {
+            c/=100; cw/=100; ht/=100; cr/=100;
+            let grainFactor = 1.0 - ht; 
+            let phaseHardness = cr;     
+
+            let s_base=20, d_base=1.0;
+            let s_c=c*60, s_cw=cw*50, s_grain=grainFactor*40, s_phase=phaseHardness*50;
+            let d_c=c*0.3, d_cw=cw*0.4, d_phase=phaseHardness*0.5;
+
+            if(envTemp > 0) { s_cw = 0; d_cw = 0; s_phase *= 0.6; d_phase *= 0.6; }
+
+            let strength = s_base + s_c + s_cw + s_grain + s_phase;
+            let ductility = d_base - d_c - d_cw - d_phase;
+
+            if(grainFactor > 0.8) strength += 5;
+            if(ductility < 0.05) ductility = 0.05;
+            if(strength > 100) strength = 100;
+
+            let toughness = (strength * ductility) * 2.5 + (grainFactor * 25);
+            if(toughness > 100) toughness = 100;
+
+            return { e: Math.round(strength), t: Math.round(toughness), duc: ductility, gf: grainFactor, ph: phaseHardness, cw: cw };
+        }
+
+        const ids = ['i_c', 'i_cw', 'i_ht', 'i_cr'];
+        ids.forEach(id => document.getElementById(id).addEventListener('input', updateAll));
+
+        function renderTitans() {
+            const list = document.getElementById('titanList');
+            list.innerHTML = '';
+            titans.forEach((t, i) => {
+                const el = document.createElement('div');
+                el.className = `titan-card ${i===selectedTitanId?'selected':''} ${t.defeated?'defeated':''}`;
+                el.innerHTML = `<div class="titan-thumb ${t.class}"></div><div><h3>${t.name}</h3><p style="margin:0; font-size:0.8rem; color:#5c5045;">${t.desc}</p></div>`;
+                el.onclick = () => {
+                    document.querySelectorAll('.titan-card').forEach(c=>c.classList.remove('selected'));
+                    el.classList.add('selected'); selectedTitanId = i;
+                    updateHints(); updateAll();
+                };
+                list.appendChild(el);
+            });
+        }
+        renderTitans();
+
+        function updateAll() {
+            const vals = ids.map(id => parseInt(document.getElementById(id).value));
+            ['d_c', 'd_cw', 'd_ht', 'd_cr'].forEach((id, i) => {
+                document.getElementById(id).innerText = vals[i] + (i===2?'m':i===3?'°C/s':'%');
+            });
+            const titan = titans[selectedTitanId];
+            const mat = calculateProps(vals[0], vals[1], vals[2], vals[3], titan.heat);
+            document.getElementById('val_str').innerText = mat.e;
+            document.getElementById('val_tgh').innerText = mat.t;
+            updateChart(mat); updateBlade(mat); drawMicrostructure(mat);
+        }
+
+        function updateBlade(mat) {
+            const blade = document.getElementById('bladeVisual');
+            const glow = document.getElementById('bladeGlow');
+            const strRatio = mat.e / 100;
+            const tghRatio = mat.t / 100;
+            const thickness = 10 + (strRatio * 50);
+            const width = 50 + (tghRatio * 50);
+            const r = tghRatio * 255; const g = 0; const b = (1 - strRatio) * 50; 
+            
+            blade.style.height = `${thickness}px`; blade.style.width = `${width}%`;
+            blade.style.background = `linear-gradient(90deg, rgb(${r*0.2},${g},${b}), rgb(${r},${g},${b}), rgb(${r*0.2},${g},${b}))`;
+            glow.style.boxShadow = `0 0 ${20 + tghRatio*20}px rgb(${r}, 50, 50)`;
+            glow.style.opacity = 0.3 + (tghRatio * 0.5);
+            blade.style.filter = strRatio > 0.8 ? 'brightness(0.6) contrast(1.5)' : 'none';
+        }
+
+        function drawMicrostructure(mat) {
+            const cvs = document.getElementById('microCanvas');
+            const c = cvs.getContext('2d');
+            if(cvs.width !== cvs.offsetWidth) { cvs.width = cvs.offsetWidth; cvs.height = cvs.offsetHeight; }
+            c.clearRect(0,0,cvs.width,cvs.height);
+
+            const grainSize = 15 + (1.0 - mat.gf) * 45;
+            const elongation = 1.0 + mat.cw * 2.5;
+            const isMartensite = mat.ph > 0.6;
+
+            c.fillStyle = isMartensite ? '#2a2a2a' : '#e0e0e0';
+            c.fillRect(0,0,cvs.width,cvs.height);
+            c.lineWidth = 1; c.lineJoin = 'round';
+
+            const cols = Math.ceil(cvs.width / (grainSize * elongation)) + 1;
+            const rows = Math.ceil(cvs.height / grainSize) + 1;
+
+            for(let y=0; y<rows; y++) {
+                for(let x=0; x<cols; x++) {
+                    c.beginPath();
+                    const cx = x * grainSize * elongation; const cy = y * grainSize;
+                    const w = grainSize * elongation; const h = grainSize;
+                    const jx = (Math.random()-0.5)*w*0.5; const jy = (Math.random()-0.5)*h*0.5;
+                    c.ellipse(cx+jx, cy+jy, w*0.6, h*0.6, 0, 0, Math.PI*2);
+                    
+                    if (isMartensite) {
+                        c.fillStyle = '#444'; c.fill(); c.strokeStyle = '#777'; c.stroke();
+                        c.save(); c.clip(); c.strokeStyle = '#999'; c.lineWidth = 0.5;
+                        for(let k=0; k<5; k++){
+                            const nx = cx+(Math.random()-0.5)*w; const ny = cy+(Math.random()-0.5)*h;
+                            c.beginPath(); c.moveTo(nx-w*0.3, ny-h*0.3); c.lineTo(nx+w*0.3, ny+h*0.3); c.stroke();
+                        }
+                        c.restore(); c.lineWidth = 1;
+                    } else {
+                        c.fillStyle = `hsl(30, 10%, ${90 - mat.e*0.4}%)`; c.fill(); c.strokeStyle = '#666'; c.stroke();
+                    }
+                }
+            }
+        }
+
+        function updateChart(mat) {
+            if(!chart) {
+                const ctx = document.getElementById('liveChart').getContext('2d');
+                // Paper Texture Background for Chart
+                chart = new Chart(ctx, {
+                    type: 'scatter',
+                    data: { datasets: [{ borderColor: '#5c3a21', borderWidth: 2, backgroundColor: 'rgba(92, 58, 33, 0.2)', showLine: true, fill: true, tension: 0.4, pointRadius: 0, data: [] }] },
+                    options: { 
+                        responsive: true, maintainAspectRatio: false, animation: false, 
+                        scales: { 
+                            x: { type: 'linear', min:0, max:1.5, grid:{color:'rgba(0,0,0,0.1)'}, ticks:{color:'#333'} }, 
+                            y: { min:0, max:150, grid:{color:'rgba(0,0,0,0.1)'}, ticks:{color:'#333'} } 
+                        }, plugins: { legend: {display:false} } 
+                    }
+                });
+            }
+            const yieldPt = mat.e;
+            chart.data.datasets[0].data = [ {x:0, y:0}, {x:0.02, y: yieldPt}, {x:0.02 + mat.duc*0.4, y: yieldPt*(1+mat.duc*0.2)}, {x:0.02 + mat.duc, y: yieldPt*0.9} ];
+            chart.update();
+        }
+
+        function updateHints() {
+            const hangeTexts = [
+                "一般種的組織再生雖快，但結構鬆散。只要普通的刀刃強度和一點點韌性就能切斷喔！不用想太複雜！",
+                "高溫蒸氣正在讓金屬內部的差排（Dislocation）快速消失！冷加工沒用了！試著改變化學成分（碳）或晶粒結構？",
+                "這個硬度簡直像陶瓷！一般的刀刃砍上去只會自己碎掉。我們需要極致的硬度！犧牲一點韌性也沒關係！",
+                "如果刀太硬會被震斷，太軟又切不進去。我們需要一種完美的『雙相結構』...或許極細的晶粒才是答案？"
+            ];
+            const erwinTexts = [
+                "目標：強度>30, 韌性>30。這是新兵訓練的程度。",
+                "目標：強度>60, 韌性>60。注意：高溫導致冷加工失效。依賴碳強化與短時間升溫。",
+                "目標：強度95(±5)。放棄韌性。將碳、冷加工、冷卻速度推至極限。",
+                "目標：強度85(±3), 韌性85(±3)。關鍵在於「超細晶粒」。升溫時間0-5%，配合中等碳量與冷卻。"
+            ];
+
+            const hangeBox = document.getElementById('hintBoxHange');
+            const erwinBox = document.getElementById('hintBoxErwin');
+            
+            hangeBox.style.display = 'none'; erwinBox.style.display = 'none';
+            document.getElementById('hintBadge').style.display = 'none';
+
+            if (casualties >= HANGE_UNLOCK) {
+                document.getElementById('hintBadge').style.display = 'block';
+                hangeBox.style.display = 'block';
+                document.getElementById('textHange').innerText = hangeTexts[selectedTitanId];
+            }
+            if (casualties >= ERWIN_UNLOCK) {
+                erwinBox.style.display = 'block';
+                document.getElementById('textErwin').innerText = erwinTexts[selectedTitanId];
+            }
+        }
+
+        function checkCasualties() {
+            document.getElementById('casualtyCount').innerText = casualties;
+            updateHints();
+        }
+
+        const breathingStyles = [
+            { name: "岩之呼吸・岩軀之膚", color: "#9ca3af", type: 'stone' },
+            { name: "霞之呼吸・移流斬", color: "#a5f3fc", type: 'mist' },
+            { name: "戀之呼吸・甘露之雨", color: "#f472b6", type: 'love' },
+            { name: "水之呼吸・生生流轉", color: "#38bdf8", type: 'water' },
+            { name: "雷之呼吸・霹靂一閃", color: "#facc15", type: 'thunder' },
+            { name: "火神神樂・碧羅之天", color: "#ef4444", type: 'fire' },
+            { name: "蟲之呼吸・蜂牙之舞", color: "#a855f7", type: 'insect' }
+        ];
+
+        function performAttack() {
+            const vals = ids.map(id => parseInt(document.getElementById(id).value));
+            const titan = titans[selectedTitanId];
+            const mat = calculateProps(vals[0], vals[1], vals[2], vals[3], titan.heat);
+
+            let dE = mat.e - titan.target.e;
+            let dT = mat.t - titan.target.t;
+            let isSuccess = false;
+            if(titan.target.tol < 100) {
+                isSuccess = Math.abs(dE) <= titan.target.tol && Math.abs(dT) <= titan.target.tol;
+            } else {
+                isSuccess = mat.e >= titan.target.e && mat.t >= titan.target.t;
+            }
+
+            const overlay = document.getElementById('overlay');
+            const txt = document.getElementById('techName');
+            const neckWin = document.getElementById('neckWindow');
+            overlay.style.display = 'flex';
+            neckWin.style.display = 'block';
+
+            const isLevi = Math.random() < 0.1; 
+            const style = isLevi 
+                ? { name: "里維・阿卡曼", color: "#e2e8f0", type: 'levi' } 
+                : breathingStyles[Math.floor(Math.random()*breathingStyles.length)];
+
+            txt.innerText = style.name;
+            txt.style.color = style.color;
+            txt.style.opacity = '0';
+            txt.style.transform = 'scale(3)';
+
+            playAudio('slash');
+            
+            setTimeout(() => {
+                txt.style.opacity = '1'; txt.style.transform = 'scale(1)';
+                runBattleAnim(style);
+                runNeckAnim(isSuccess); 
+            }, 200);
+
+            setTimeout(() => {
+                overlay.style.display = 'none';
+                neckWin.style.display = 'none';
+                evaluate(isSuccess, mat, titan);
+            }, 2000);
+        }
+
+        // --- NECK ANIMATION ---
+        function runNeckAnim(success) {
+            const cvs = document.getElementById('neckCanvas');
+            const c = cvs.getContext('2d');
+            cvs.width = 300; cvs.height = 180;
+            let f = 0;
+            function loop() {
+                c.clearRect(0,0,cvs.width,cvs.height);
+                
+                // Shake if failed
+                const shakeX = (f > 30 && !success) ? (Math.random()-0.5)*10 : 0;
+                const shakeY = (f > 30 && !success) ? (Math.random()-0.5)*10 : 0;
+                
+                c.save(); c.translate(shakeX, shakeY);
+                c.fillStyle = '#d6b4a1';
+                if(success && f > 35) {
+                    c.fillRect(50, 40 - (f-35)*2, 200, 48); // Split Top
+                    c.fillRect(50, 92 + (f-35)*2, 200, 48); // Split Bottom
+                } else {
+                    c.fillRect(50, 40, 200, 100); // Whole Neck
+                }
+                c.fillStyle = '#aa7766'; // Nape Target
+                if(!success || f <= 35) c.fillRect(70, 70, 160, 40);
+
+                // Blade
+                if(f > 10 && f < 40) {
+                    c.beginPath(); c.strokeStyle = '#fff'; c.lineWidth = 4;
+                    const progress = (f-10)/20;
+                    c.moveTo(0 + progress*300 - 50, 90); c.lineTo(0 + progress*300 + 50, 90); c.stroke();
+                }
+
+                // FX
+                if(f > 30) {
+                    if(success) { // Steam & Blood
+                        c.fillStyle = '#8a1c1c';
+                        for(let i=0; i<10; i++) {
+                            const r = (f-30)*4; const ang = Math.random()*Math.PI;
+                            c.beginPath(); c.arc(150+Math.cos(ang)*r, 90+Math.sin(ang)*r-20, Math.random()*5, 0, 6.28); c.fill();
+                        }
+                    } else { // Spark
+                        if(f < 45) { c.strokeStyle = '#ffff00'; c.lineWidth = 2; c.beginPath(); c.arc(150, 90, (f-30)*3, 0, 6.28); c.stroke(); }
+                    }
+                }
+                c.restore();
+                f++; if(f < 90) requestAnimationFrame(loop);
+            }
+            loop();
+        }
+
+        function runBattleAnim(style) {
+            const cvs = document.getElementById('battleCanvas');
+            const c = cvs.getContext('2d');
+            cvs.style.display = 'block'; cvs.width = window.innerWidth; cvs.height = window.innerHeight;
+            let f = 0; const cx = cvs.width/2; const cy = cvs.height/2;
+
+            if(style.type === 'levi') {
+                runLeviGodMode(c, cx, cy, cvs); return;
+            }
+
+            function loop() {
+                c.clearRect(0,0,cvs.width,cvs.height);
+                c.globalCompositeOperation = 'lighter';
+                
+                // Simplified styles for Brevity in this merged response
+                // (Using same logic as previous version but applied here)
+                if (style.type === 'stone') {
+                    c.strokeStyle = '#888'; c.lineWidth = 20; c.beginPath(); c.moveTo(cx,0); c.lineTo(cx,f*20); c.stroke();
+                    c.fillStyle = '#555'; c.beginPath(); c.arc(cx, f*20, 40, 0, 6.28); c.fill();
+                } else if (style.type === 'mist') {
+                    c.shadowBlur=40; c.shadowColor='#fff'; c.strokeStyle='rgba(200,255,255,0.3)'; c.lineWidth=50;
+                    c.beginPath(); c.moveTo(0,cy); c.bezierCurveTo(cx,cy-100,cx,cy+100,cvs.width,cy); c.stroke();
+                } else if (style.type === 'love') {
+                    c.strokeStyle='#f472b6'; c.lineWidth=8; c.beginPath();
+                    for(let x=0;x<cvs.width;x+=10) c.lineTo(x, cy+Math.sin(x*0.02+f*0.2)*(x/5)); c.stroke();
+                } else {
+                    // Generic slash
+                    c.beginPath(); c.strokeStyle = style.color; c.lineWidth = 15; c.shadowBlur = 20; c.shadowColor = style.color;
+                    c.moveTo(0, cy); c.quadraticCurveTo(cx, cy-100+Math.random()*200, cvs.width, cy); c.stroke();
+                }
+
+                f++; if(f < 60) requestAnimationFrame(loop); else cvs.style.display = 'none';
+            }
+            loop();
+        }
+
+        function runLeviGodMode(c, cx, cy, cvs) {
+            let f = 0;
+            function loop() {
+                c.globalCompositeOperation = 'source-over';
+                c.fillStyle = '#000'; c.fillRect(0,0,cvs.width,cvs.height);
+                c.globalCompositeOperation = 'lighter';
+
+                c.save(); 
+                const shake = (Math.random()-0.5)*10;
+                c.translate(cx+shake, cy+shake); c.rotate(f*0.8);
+                const r = f * 15; 
+                
+                for(let i=0; i<2; i++) {
+                    c.beginPath(); c.rotate(Math.PI);
+                    c.strokeStyle = '#e2e8f0'; c.lineWidth = 6; c.shadowColor='#fff'; c.shadowBlur=20;
+                    c.arc(0,0,r,0,Math.PI*1.2); c.stroke();
+                    c.strokeStyle = '#38bdf8'; c.lineWidth = 10; c.shadowColor='#0ea5e9'; c.shadowBlur=30;
+                    c.arc(0,0,r*0.9,0,Math.PI*0.5); c.stroke();
+                }
+                c.strokeStyle = '#64748b'; c.lineWidth = 2; c.beginPath(); c.moveTo(-r,-r); c.lineTo(r,r); c.stroke();
+
+                c.restore();
+                f++; if(f < 50) requestAnimationFrame(loop); else cvs.style.display = 'none';
+            }
+            loop();
+        }
+
+        function evaluate(success, mat, titan) {
+            const modal = document.getElementById('resModal');
+            const title = document.getElementById('resTitle');
+            const reason = document.getElementById('resReason');
+            const desc = document.getElementById('resDesc');
+
+            modal.style.display = 'block';
+            if(success) {
+                titans[selectedTitanId].defeated = true;
+                renderTitans();
+                title.innerText = "討伐確認"; title.style.color = "#1f4027";
+                reason.innerText = "";
+                desc.innerText = `刀刃完美剋制了${titan.name}的弱點！人類又向前邁進了一步！`;
+                playAudio('win');
+                if(titans.every(t=>t.defeated)) startConfetti();
+            } else {
+                casualties++;
+                checkCasualties();
+                title.innerText = "討伐失敗"; title.style.color = "#8a1c1c";
+                
+                let failReason = "";
+                let explanation = "";
+                
+                if (mat.e < titan.target.e - titan.target.tol) {
+                    failReason = "【刀刃發生塑性變形】";
+                    explanation = "刀刃的「降伏強度」低於巨人皮甲的硬度，接觸瞬間刀口捲曲（Soft/Ductile Failure）。";
+                } else if (mat.e > titan.target.e + titan.target.tol) {
+                    failReason = "【刀刃發生脆性斷裂】";
+                    explanation = "雖然硬度足夠，但內部應力過高，材料無法承受衝擊能量而瞬間粉碎（Brittle Fracture）。";
+                } else if (mat.t < titan.target.t - titan.target.tol) {
+                    failReason = "【能量吸收率不足】";
+                    explanation = "刀身的「韌性（應力-應變曲線下面積）」太小，無法吸收斬擊時的動能衝擊。";
+                } else if (titan.heat > 0 && mat.cw > 10) {
+                    failReason = "【動態回復與再結晶】";
+                    explanation = "巨人散發的高溫導致金屬內的差排（Dislocations）消滅，冷加工硬化效果瞬間失效。";
+                } else {
+                    failReason = "【顯微結構不匹配】";
+                    explanation = "雖然數值接近，但目前的晶粒大小與相組成未能達到臨界破壞點。";
+                }
+
+                reason.innerText = failReason;
+                desc.innerHTML = `${explanation}<br><br><span style="color:#5c3a21">本次行動傷亡 +1...</span>`;
+                playAudio('fail');
+            }
+        }
+
+        function closeModal() { document.getElementById('resModal').style.display = 'none'; }
+
+        function startConfetti() {
+            const cvs = document.getElementById('confettiCanvas');
+            const c = cvs.getContext('2d');
+            cvs.style.display = 'block'; cvs.width=window.innerWidth; cvs.height=window.innerHeight;
+            const p = [];
+            for(let i=0; i<200; i++) p.push({x:Math.random()*cvs.width, y:-Math.random()*cvs.height, vy:Math.random()*5+2, color:`hsl(${Math.random()*360},100%,50%)`});
+            function loop(){
+                c.clearRect(0,0,cvs.width,cvs.height);
+                p.forEach(k => { k.y+=k.vy; if(k.y>cvs.height)k.y=-10; c.fillStyle=k.color; c.fillRect(k.x, k.y, 8, 8); });
+                requestAnimationFrame(loop);
+            }
+            loop();
+        }
+
+        const actx = new (window.AudioContext||window.webkitAudioContext)();
+        function playAudio(t) {
+            if(actx.state==='suspended') actx.resume();
+            const osc=actx.createOscillator(); const g=actx.createGain(); osc.connect(g); g.connect(actx.destination);
+            const now=actx.currentTime;
+            if(t==='slash'){
+                const b=actx.createBuffer(1,44100*0.3,44100); const d=b.getChannelData(0); for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+                const src=actx.createBufferSource(); src.buffer=b; 
+                const f=actx.createBiquadFilter(); f.type='lowpass'; f.frequency.setValueAtTime(500,now); f.frequency.linearRampToValueAtTime(5000,now+0.2);
+                src.connect(f); f.connect(g); g.gain.setValueAtTime(0.5,now); g.gain.exponentialRampToValueAtTime(0.01,now+0.3); src.start(now);
+            } else if(t==='win'){
+                osc.type='triangle'; osc.frequency.setValueAtTime(523,now); osc.frequency.linearRampToValueAtTime(784,now+0.5);
+                g.gain.setValueAtTime(0.1,now); g.gain.linearRampToValueAtTime(0,now+0.8); osc.start(now); osc.stop(now+0.8);
+            } else if(t==='fail'){
+                osc.type='sawtooth'; osc.frequency.setValueAtTime(100,now); osc.frequency.linearRampToValueAtTime(50,now+0.5);
+                g.gain.setValueAtTime(0.2,now); g.gain.linearRampToValueAtTime(0,now+0.5); osc.start(now); osc.stop(now+0.5);
+            }
+        }
+        
+        updateAll();
+    </script>
+</body>
+</html>
